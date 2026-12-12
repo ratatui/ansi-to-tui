@@ -705,3 +705,32 @@ fn test_both(bytes: impl AsRef<[u8]>, other: Text) {
     #[cfg(feature = "zero-copy")]
     assert_eq!(zero_copy, other);
 }
+
+#[test]
+fn invalid_utf8_is_replaced_without_dropping_text() {
+    // https://github.com/ratatui/ansi-to-tui/issues/86
+    test_both(
+        b"file: caf\xe9.txt was created\nnext line ok",
+        Text::from(vec![
+            Line::from("file: caf\u{FFFD}.txt was created"),
+            Line::from("next line ok"),
+        ]),
+    );
+    test_both(b"AAAA\xffBBBB", Text::raw("AAAA\u{FFFD}BBBB"));
+}
+
+#[test]
+fn truncated_utf8_at_end_of_input_is_replaced() {
+    test_both(b"hello \xe2\x82", Text::raw("hello \u{FFFD}"));
+}
+
+#[test]
+fn invalid_utf8_keeps_text_after_escape_sequences() {
+    test_both(
+        b"ok1\x1b[31mgood\xffbad",
+        Text::from(Line::from(vec![
+            Span::raw("ok1"),
+            Span::styled("good\u{FFFD}bad", Style::new().red()),
+        ])),
+    );
+}

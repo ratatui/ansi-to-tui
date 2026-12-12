@@ -4,7 +4,7 @@ use nom::{
     branch::alt,
     bytes::complete::*,
     character::complete::*,
-    combinator::{map_res, opt, recognize},
+    combinator::{opt, recognize},
     multi::*,
     sequence::{delimited, preceded},
 };
@@ -12,6 +12,7 @@ use ratatui_core::{
     style::{Color, Modifier, Style, Stylize},
     text::{Line, Span, Text},
 };
+use std::borrow::Cow;
 use std::str::FromStr;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -179,31 +180,32 @@ fn line_fast(style: Style) -> impl Fn(&[u8]) -> IResult<&[u8], (Line<'_>, Style)
     }
 }
 
+/// Decode a run of text bytes, replacing invalid UTF-8 with U+FFFD REPLACEMENT CHARACTER.
+///
+/// Valid input is borrowed without copying. Invalid bytes are not escape sequences, so they are
+/// kept visible instead of silently discarding the text around them.
+fn decode_lossy(bytes: &[u8]) -> Cow<'_, str> {
+    #[cfg(feature = "simd")]
+    if let Ok(text) = simdutf8::basic::from_utf8(bytes) {
+        return Cow::Borrowed(text);
+    }
+    String::from_utf8_lossy(bytes)
+}
+
 // fn span(s: &[u8]) -> IResult<&[u8], ratatui::text::Span> {
 fn span(last: Style) -> impl Fn(&[u8]) -> IResult<&[u8], Span<'static>, nom::error::Error<&[u8]>> {
     move |s: &[u8]| -> IResult<&[u8], Span<'static>> {
         let mut last = last;
         let (s, style) = opt(style(last)).parse(s)?;
 
-        #[cfg(feature = "simd")]
-        let (s, text) = map_res(
-            take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r'),
-            |t| simdutf8::basic::from_utf8(t),
-        )
-        .parse(s)?;
-
-        #[cfg(not(feature = "simd"))]
-        let (s, text) = map_res(
-            take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r'),
-            |t| std::str::from_utf8(t),
-        )
-        .parse(s)?;
+        let (s, text) = take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r').parse(s)?;
+        let text = decode_lossy(text);
 
         if let Some(style) = style.flatten() {
             last = style;
         }
 
-        Ok((s, Span::styled(text.to_owned(), last)))
+        Ok((s, Span::styled(text.into_owned(), last)))
     }
 }
 
@@ -213,19 +215,8 @@ fn span_fast(last: Style) -> impl Fn(&[u8]) -> IResult<&[u8], Span<'_>, nom::err
         let mut last = last;
         let (s, style) = opt(style(last)).parse(s)?;
 
-        #[cfg(feature = "simd")]
-        let (s, text) = map_res(
-            take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r'),
-            |t| simdutf8::basic::from_utf8(t),
-        )
-        .parse(s)?;
-
-        #[cfg(not(feature = "simd"))]
-        let (s, text) = map_res(
-            take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r'),
-            |t| std::str::from_utf8(t),
-        )
-        .parse(s)?;
+        let (s, text) = take_while(|c| c != b'\x1b' && c != b'\n' && c != b'\r').parse(s)?;
+        let text = decode_lossy(text);
 
         if let Some(style) = style.flatten() {
             last = style;

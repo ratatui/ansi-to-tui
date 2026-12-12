@@ -9,10 +9,13 @@
 //!
 //! Unknown or malformed escape sequences are ignored, so you can feed it real terminal output
 //! without having to pre-clean it.
+//! Invalid UTF-8 is replaced with U+FFFD REPLACEMENT CHARACTER, like
+//! [`String::from_utf8_lossy`], rather than dropping the text around it.
 //!
 //! # Features
 //!
-//! - UTF-8 decoding via `String::from_utf8` (default) or [`simdutf8`][simdutf8] (`simd` feature).
+//! - UTF-8 decoding via `String::from_utf8_lossy` (default) or a [`simdutf8`][simdutf8] fast path
+//!   (`simd` feature).
 //! - SGR styles such as bold, italic, underline, and strikethrough.
 //! - Colors: named (3/4-bit, 8/16-color), indexed (8-bit, 256-color), and truecolor (24-bit RGB).
 //! - Optional `zero-copy` API that borrows from the input.
